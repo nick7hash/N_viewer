@@ -84,6 +84,8 @@ jobs:
           ls -la "$SDK_DIR/build-tools/34.0.0/aidl" "$SDKMANAGER"
 
       - name: Build Android debug APK
+        env:
+          PIP_CONSTRAINT: ${{ github.workspace }}/.github/pip-constraints.txt
         run: |
           buildozer -v android debug
 
