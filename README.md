@@ -1,112 +1,79 @@
-# Pocket PDF Viewer
+# Pocket PDF (Offline Kivy App)
 
-A simple, lightweight, readable PDF viewer powered by a **zero-dependency Python server** and a mobile-first **PDF.js** UI.
+A lightweight, **100% offline** PDF reader written in Python with **Kivy**. It installs directly on your Android phone as a standalone `.apk` with **no server, no browser, and no internet connection required**.
 
-## Why not Numba?
-- **Numba** depends on LLVM (`llvmlite`), which does not ship Android builds — so it cannot be bundled into an Android app.
-- Desktop C-extension PDF engines like `pymupdf` and `pypdfium2` also lack standard out-of-the-box Android wheels.
-- **PDF.js** renders PDFs fast directly on the device using the browser/WebView canvas — so files you pick stay **100% local on your phone** (never uploaded to the server).
+## How It Stays Lightweight & Offline
+- **On Android:** Renders PDFs directly on-device using Android's built-in `android.graphics.pdf.PdfRenderer` via `pyjnius` — so the APK only needs `python3,kivy,pyjnius` (no `numba`, no `pdf.js` CDN, no `PyMuPDF`/`PDFium` NDK cross-compile bloat).
+- **On Desktop (PC testing):** Uses `pymupdf` (`fitz`) or `pypdfium2` automatically if installed.
+- **No broad storage permission nag:** Uses Android's native document picker (`ACTION_OPEN_DOCUMENT`) with persistable read access (falling back to saving a local copy if the source app does not grant persistent access).
+- **Open directly from other apps:** Registered in `android_intent_filters.xml` so tapping a `.pdf` in Files, Downloads, or WhatsApp offers **Open with Pocket PDF**.
 
 ## Project Structure
 
 ```text
-pdf_viewer/
-├── app.py                # Tiny Python server (stdlib only — no pip installs!)
-├── pdfs/                 # Optional: drop .pdf files here for the Library drawer
-└── static/
-    ├── index.html        # Entire UI, styles, and PDF controls (easy to edit)
-    ├── manifest.json     # Android Home Screen / PWA app metadata
-    ├── sw.js             # Service worker (offline cache on localhost / HTTPS)
-    └── icon.svg          # App icon
+N_viewer/
+├── main.py                      # Kivy UI, touch gestures, keyboard shortcuts
+├── pdf_engine.py                # Offline PDF renderer (Android PdfRenderer / PyMuPDF / pypdfium2)
+├── android_bridge.py            # Android file picker, VIEW intents, theme bars (no-op on PC)
+├── storage.py                   # Offline JSON store (recent PDFs, last read page, dark mode)
+├── buildozer.spec               # Android APK build config (minimal: python3,kivy,pyjnius)
+├── android_intent_filters.xml   # Registers "Open with Pocket PDF" for application/pdf
+├── requirements.txt             # Optional desktop preview dependencies
+├── pdfs/                        # Optional local folder scanned by Library on desktop
+├── app.py                       # (Legacy) zero-dependency HTTP server version
+└── static/                      # (Legacy) browser/PWA UI for app.py
 ```
 
-### Easy places to customize
-- **Port / host:** `DEFAULT_PORT` and `DEFAULT_HOST` at the top of `app.py`
-- **Colors / night mode:** `:root` CSS variables at the top of `static/index.html`
-- **Zoom step / limits:** `ZOOM_STEP`, `MIN_ZOOM`, `MAX_ZOOM` in `static/index.html`
-- **PDF.js version:** `<script src="...">` and `PDFJS_WORKER_URL` in `static/index.html`
-
 ## Features
-- Open any PDF from your phone or PC storage (stays local in memory)
-- Optional **Library** drawer to browse PDFs placed in `pdfs/`
-- Prev / Next buttons, jump-to-page input, and **swipe left/right** on touch screens
-- Zoom `−` / `+` / `Fit` width, **Rotate 90°**, and **Night mode** (inverted dark pages)
-- Drag & drop and keyboard arrows (`←`, `→`, `+`, `-`) on desktop
+- Open any PDF from phone storage offline (`Open PDF` button or `Open with Pocket PDF`)
+- **Recent files & automatic resume** — remembers the last page you were reading for every PDF
+- Local **Library** modal (`./pdfs` on PC, app's `files/pdfs` folder on Android)
+- Touch gestures: **swipe left/right** to turn pages (at Fit width), **pinch-to-zoom**, and **double-tap** zoom toggle
+- Buttons for Prev / Next, jump-to-page input, Zoom `−` / `Fit` / `+`, **Rotate 90°**, and **Dark pages** (fast native color-matrix inversion on Android)
+- Responsive bottom toolbar (2 comfortable rows on narrow phones, 1 row on wide screens)
+- Desktop keyboard shortcuts: `←`/`→` (or `Space`), `+`/`-`, `f` (Fit), `r` (Rotate), `n` (Dark mode), `o` (Open), `l` (Library), `Esc` (Close popup)
 
 ---
 
 ## 1. Test on Your Windows PC
 
+> **Important:** Your PC currently has **Python 3.15.2**, and Kivy's pre-built Windows wheels currently support **Python 3.8–3.14**. Install **Python 3.13** (or 3.12 / 3.14) to run the Kivy preview locally on Windows.
+
 ```powershell
-cd D:\myfolio\numba_test\pdf_viewer
-python app.py
-```
-
-Open `http://localhost:8000` in your browser, then click **Open PDF** (or drop a PDF into `pdfs/` and click **Library**).
-
----
-
-## 2. Test on Your Android Phone (Over Wi-Fi)
-
-1. Connect your PC and Android phone to the **same Wi-Fi network**.
-2. Run `python app.py` on your PC — it prints a line like:
-   ```text
-   On your Android:  http://192.168.1.25:8000
-   ```
-3. Open that URL in **Chrome on Android**.
-4. Tap **Open PDF** to view any PDF stored on your phone, or tap **Library** for PDFs in your PC's `pdfs/` folder.
-
-> If your phone can't connect, allow Python through Windows Defender Firewall for Private networks (or test port `8000`).
-
----
-
-## 3. Install on Your Android Phone
-
-### Option A: Fastest (No SDK, No APK Build) — Termux + Chrome
-Runs the exact same Python app directly on your phone on `http://localhost:8000` (which also unlocks offline service-worker caching and full PWA install):
-
-1. Install **Termux** from F-Droid or GitHub Releases (avoid the outdated Play Store version).
-2. Inside Termux:
-   ```bash
-   pkg update && pkg install python -y
-   ```
-3. Copy the `pdf_viewer` folder to your phone (for example into `~/pdf_viewer`).
-4. Run it:
-   ```bash
-   cd ~/pdf_viewer
-   python app.py
-   ```
-5. Open `http://localhost:8000` in Chrome on your phone.
-6. Tap **⋮ → Install app** (or **Add to Home screen**) to put **Pocket PDF** on your home screen like a standalone app.
-
-> Tip: For `http://<PC-IP>:8000` over Wi-Fi, Chrome still lets you tap **⋮ → Add to Home screen** as a shortcut, though offline service-worker caching requires `localhost` or `https://`.
-
-### Option B: Build a Real Standalone `.apk` (Optional — Flet)
-If you want a single installable `.apk` file with no Termux needed, you can wrap this same `static/index.html` inside a **Flet** app using `flet-webview` (which uses Android's native WebView).
-
-Things to know before starting:
-- `flet-webview` works on **Android / iOS / Web / macOS**, **not** Windows desktop — so you test the UI via `app.py` (or `flet run --web`), then build for Android.
-- Flet's Android runtime (`serious_python`) currently targets **Python 3.12–3.14** (not 3.15 yet), so use **Python 3.13** in a virtual environment for the APK build.
-- The first `flet build apk` downloads **Flutter, OpenJDK 17, and the Android SDK** (several GB).
-
-Steps:
-```powershell
-# 1. Install Python 3.13 (if not installed) and create a build venv
-py -3.13 -m venv .venv-apk
-.\.venv-apk\Scripts\Activate.ps1
-pip install flet flet-webview
-
-# 2. Create a minimal main.py that points ft.WebView at your hosted/bundled viewer
-#    and add pyproject.toml with requires-python = ">=3.13,<3.14"
-
-# 3. Build the Android APK
-flet build apk --python-version 3.13
-
-# 4. Copy the generated .apk from build/apk/ (or build/sapk/outputs/) to your phone and install it
+# Using Python 3.13 (or 3.12 / 3.14)
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python main.py
 ```
 
 ---
 
-## Quick Troubleshooting
-- **"PDF.js failed to load"**: Make sure the device has internet access once so `pdf.min.js` and `pdf.worker.min.js` load from `cdnjs` (and get cached on `localhost`).
-- **Port already in use**: Run `python app.py --port 8080`.
+## 2. Build the Standalone Android `.apk` (Buildozer)
+
+Buildozer runs on **Linux** (on Windows, use **WSL2 Ubuntu**).
+
+1. Inside Ubuntu / WSL2, install Buildozer and system build tools:
+   ```bash
+   sudo apt update
+   sudo apt install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
+   pip3 install --user buildozer cython
+   ```
+2. Navigate to this folder (from WSL2, `D:\myfolio\N_viewer` is `/mnt/d/myfolio/N_viewer`) and copy it to your Linux home for faster builds:
+   ```bash
+   cp -r /mnt/d/myfolio/N_viewer ~/pocket_pdf
+   cd ~/pocket_pdf
+   buildozer -v android debug
+   ```
+3. The first build downloads the Android SDK/NDK and builds `python3`, `kivy`, and `pyjnius`. Later builds are much faster.
+4. Copy the generated `.apk` from `bin/` to your Android phone and install it.
+
+> **Tip:** Make sure `android.accept_sdk_license = True` stays set in `buildozer.spec` for unattended builds.
+
+---
+
+## 3. Customizing
+- **Theme colors:** Edit `BG_COLOR`, `SURFACE_COLOR`, and `ACCENT_COLOR` near the top of `main.py`.
+- **Zoom / memory guardrails:** Edit `MIN_ZOOM`, `MAX_ZOOM`, `ZOOM_STEP` in `main.py` and `MAX_TEXTURE_DIM` / `MAX_RENDER_PIXELS` in `pdf_engine.py`.
+- **App icon / package name:** Update `title`, `package.name`, `package.domain`, or add `icon.filename = ...` (PNG) in `buildozer.spec`.
+- **Legacy web server:** You can still run `python app.py` anytime if you want the old Wi-Fi/browser version.

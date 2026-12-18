@@ -1,0 +1,16 @@
+# Python virtual environments & bytecode
+.venv/
+.venv-apk/
+__pycache__/
+*.py[cod]
+
+# Buildozer / Android build outputs
+.buildozer/
+bin/
+*.apk
+*.aab
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+*.tmp
