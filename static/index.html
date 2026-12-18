@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <title>Pocket PDF</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+
+  <!-- PDF.js (fast client-side rendering directly on your phone/PC) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <style>
+    /* -------------------------------------------------------------------
+       Easy-to-tweak theme colors
+    ------------------------------------------------------------------- */
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-hover: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --border: rgba(148, 163, 184, 0.18);
+      --page-filter: none;
+    }
+
+    body.night-pages {
+      --page-filter: invert(0.9) hue-rotate(180deg);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+    }
+
+    /* Top bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      z-index: 10;
+    }
+
+    .title {
+      flex: 1;
+      min-width: 0;
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Buttons & inputs */
+    button, .file-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 11px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 36px;
+      transition: background 0.15s ease, transform 0.08s ease;
+    }
+
+    button:hover, .file-btn:hover {
+      background: var(--surface-hover);
+    }
+
+    button:active, .file-btn:active {
+      transform: scale(0.97);
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    button.primary, .file-btn.primary {
+      background: var(--accent);
+      color: #082f49;
+      border-color: transparent;
+      font-weight: 600;
+    }
+
+    button.active {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    /* Main scroll area */
+    .viewer {
+      flex: 1;
+      overflow: auto;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 16px 10px;
+      -webkit-overflow-scrolling: touch;
+      position: relative;
+    }
+
+    #pdf-canvas {
+      display: none;
+      background: #ffffff;
+      border-radius: 6px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      filter: var(--page-filter);
+      max-width: none;
+    }
+
+    /* Welcome / drop zone */
+    .empty-state {
+      margin: auto;
+      max-width: 360px;
+      text-align: center;
+      padding: 28px 20px;
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: 16px;
+    }
+
+    .empty-state h1 {
+      margin: 0 0 8px;
+      font-size: 20px;
+    }
+
+    .empty-state p {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .empty-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    /* Bottom toolbar */
+    .bottombar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .page-input {
+      width: 52px;
+      text-align: center;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 4px;
+      font-size: 13px;
+      min-height: 36px;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    /* Slide-over library drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: none;
+      z-index: 30;
+    }
+
+    .drawer-backdrop.open {
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .drawer {
+      width: min(320px, 88vw);
+      height: 100%;
+      background: var(--surface);
+      padding: calc(16px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: -8px 0 28px rgba(0, 0, 0, 0.4);
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .drawer-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .pdf-item {
+      width: 100%;
+      justify-content: space-between;
+      text-align: left;
+      padding: 12px;
+    }
+
+    .pdf-item-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+
+    .status {
+      position: fixed;
+      top: calc(60px + env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      background: #020617;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      display: none;
+      z-index: 20;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Top toolbar -->
+    <header class="topbar">
+      <div class="title" id="doc-title">Pocket PDF</div>
+      <label class="file-btn primary" for="file-input">Open PDF</label>
+      <input id="file-input" type="file" accept="application/pdf,.pdf">
+      <button id="library-btn" title="Browse ./pdfs folder">Library</button>
+    </header>
+
+    <div class="status" id="status-toast"></div>
+
+    <!-- Viewer area -->
+    <main class="viewer" id="viewer">
+      <div class="empty-state" id="empty-state">
+        <h1>Pocket PDF</h1>
+        <p>
+          Open any PDF from your device storage. Files render locally on your phone or PC and are never uploaded.
+        </p>
+        <div class="empty-actions">
+          <label class="file-btn primary" for="file-input">Choose PDF</label>
+          <button id="empty-library-btn">Open Library</button>
+        </div>
+      </div>
+      <canvas id="pdf-canvas"></canvas>
+    </main>
+
+    <!-- Bottom toolbar -->
+    <footer class="bottombar">
+      <div class="group">
+        <button id="prev-btn" disabled aria-label="Previous page">◀</button>
+        <input class="page-input" id="page-input" type="number" min="1" value="1" disabled aria-label="Page number">
+        <span class="muted" id="page-count">/ 0</span>
+        <button id="next-btn" disabled aria-label="Next page">▶</button>
+      </div>
+
+      <div class="group">
+        <button id="zoom-out-btn" disabled aria-label="Zoom out">−</button>
+        <button id="fit-btn" disabled>Fit</button>
+        <button id="zoom-in-btn" disabled aria-label="Zoom in">+</button>
+        <button id="rotate-btn" disabled title="Rotate 90°">↻</button>
+        <button id="night-btn" title="Toggle dark pages">☾</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Library drawer (lists files from ./pdfs) -->
+  <div class="drawer-backdrop" id="drawer-backdrop">
+    <aside class="drawer">
+      <div class="drawer-header">
+        <strong>Library (./pdfs)</strong>
+        <button id="drawer-close-btn">Close</button>
+      </div>
+      <div class="drawer-list" id="library-list">
+        <span class="muted">Loading...</span>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // ---------------------------------------------------------------------
+    // Configuration (change version or defaults here)
+    // ---------------------------------------------------------------------
+    const PDFJS_WORKER_URL =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    const ZOOM_STEP = 0.25;
+    const MIN_ZOOM = 0.5;
+    const MAX_ZOOM = 4.0;
+
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+    }
+
+    // ---------------------------------------------------------------------
+    // App state
+    // ---------------------------------------------------------------------
+    const state = {
+      pdfDoc: null,
+      pageNum: 1,
+      scale: 1.0,
+      fitWidth: true,
+      rotation: 0,
+      rendering: false,
+      pendingPage: null,
+    };
+
+    // ---------------------------------------------------------------------
+    // DOM elements
+    // ---------------------------------------------------------------------
+    const el = {
+      canvas: document.getElementById("pdf-canvas"),
+      ctx: document.getElementById("pdf-canvas").getContext("2d"),
+      viewer: document.getElementById("viewer"),
+      emptyState: document.getElementById("empty-state"),
+      title: document.getElementById("doc-title"),
+      fileInput: document.getElementById("file-input"),
+      prevBtn: document.getElementById("prev-btn"),
+      nextBtn: document.getElementById("next-btn"),
+      pageInput: document.getElementById("page-input"),
+      pageCount: document.getElementById("page-count"),
+      zoomOutBtn: document.getElementById("zoom-out-btn"),
+      zoomInBtn: document.getElementById("zoom-in-btn"),
+      fitBtn: document.getElementById("fit-btn"),
+      rotateBtn: document.getElementById("rotate-btn"),
+      nightBtn: document.getElementById("night-btn"),
+      libraryBtn: document.getElementById("library-btn"),
+      emptyLibraryBtn: document.getElementById("empty-library-btn"),
+      drawerBackdrop: document.getElementById("drawer-backdrop"),
+      drawerCloseBtn: document.getElementById("drawer-close-btn"),
+      libraryList: document.getElementById("library-list"),
+      toast: document.getElementById("status-toast"),
+    };
+
+    let toastTimer = null;
+    function showToast(msg, ms = 1800) {
+      el.toast.textContent = msg;
+      el.toast.style.display = "block";
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.toast.style.display = "none"; }, ms);
+    }
+
+    function setControlsEnabled(enabled) {
+      el.prevBtn.disabled = !enabled || state.pageNum <= 1;
+      el.nextBtn.disabled = !enabled || state.pageNum >= (state.pdfDoc?.numPages || 0);
+      el.pageInput.disabled = !enabled;
+      el.zoomOutBtn.disabled = !enabled;
+      el.zoomInBtn.disabled = !enabled;
+      el.fitBtn.disabled = !enabled;
+      el.rotateBtn.disabled = !enabled;
+    }
+
+    // ---------------------------------------------------------------------
+    // PDF loading & rendering
+    // ---------------------------------------------------------------------
+    async function openPdfSource(source, name) {
+      if (!window.pdfjsLib) {
+        showToast("PDF.js failed to load. Check internet once to cache it.", 3500);
+        return;
+      }
+
+      try {
+        showToast("Opening PDF...", 5000);
+        const loadingTask = pdfjsLib.getDocument(source);
+        const doc = await loadingTask.promise;
+
+        state.pdfDoc = doc;
+        state.pageNum = 1;
+        state.rotation = 0;
+        state.fitWidth = true;
+
+        el.title.textContent = name || "Document.pdf";
+        el.pageCount.textContent = `/ ${doc.numPages}`;
+        el.emptyState.style.display = "none";
+        el.canvas.style.display = "block";
+
+        await renderPage(1);
+        showToast(`Loaded ${doc.numPages} page(s)`);
+      } catch (err) {
+        console.error(err);
+        showToast("Could not open PDF file.", 3000);
+      }
+    }
+
+    async function renderPage(num) {
+      if (!state.pdfDoc) return;
+      state.pageNum = Math.max(1, Math.min(num, state.pdfDoc.numPages));
+
+      if (state.rendering) {
+        state.pendingPage = state.pageNum;
+        return;
+      }
+
+      state.rendering = true;
+      el.pageInput.value = state.pageNum;
+      setControlsEnabled(true);
+
+      const page = await state.pdfDoc.getPage(state.pageNum);
+
+      // Auto-calculate scale to fit screen width nicely on phones
+      if (state.fitWidth) {
+        const unscaled = page.getViewport({ scale: 1, rotation: state.rotation });
+        const availableWidth = Math.max(200, el.viewer.clientWidth - 20);
+        state.scale = Math.max(MIN_ZOOM, Math.min(availableWidth / unscaled.width, MAX_ZOOM));
+      }
+
+      const dpr = window.devicePixelRatio || 1;
+      const viewport = page.getViewport({ scale: state.scale, rotation: state.rotation });
+
+      el.canvas.width = Math.floor(viewport.width * dpr);
+      el.canvas.height = Math.floor(viewport.height * dpr);
+      el.canvas.style.width = `${Math.floor(viewport.width)}px`;
+      el.canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+      await page.render({
+        canvasContext: el.ctx,
+        viewport,
+        transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
+      }).promise;
+
+      state.rendering = false;
+      el.viewer.scrollTop = 0;
+
+      if (state.pendingPage !== null) {
+        const next = state.pendingPage;
+        state.pendingPage = null;
+        await renderPage(next);
+      }
+    }
+
+    // ---------------------------------------------------------------------
+    // Library drawer (./pdfs served by app.py)
+    // ---------------------------------------------------------------------
+    async function loadLibrary() {
+      el.libraryList.innerHTML = '<span class="muted">Loading...</span>';
+      try {
+        const res = await fetch("/api/pdfs");
+        const data = await res.json();
+        const pdfs = data.pdfs || [];
+
+        if (pdfs.length === 0) {
+          el.libraryList.innerHTML =
+            '<span class="muted">No PDFs in the <code>pdfs/</code> folder yet. Drop one there or use <b>Open PDF</b>.</span>';
+          return;
+        }
+
+        el.libraryList.innerHTML = "";
+        for (const item of pdfs) {
+          const btn = document.createElement("button");
+          btn.className = "pdf-item";
+          btn.innerHTML = `
+            <span class="pdf-item-name"></span>
+            <span class="muted">${item.size_kb} KB</span>
+          `;
+          btn.querySelector(".pdf-item-name").textContent = item.name;
+          btn.addEventListener("click", () => {
+            closeDrawer();
+            openPdfSource(item.url, item.name);
+          });
+          el.libraryList.appendChild(btn);
+        }
+      } catch {
+        el.libraryList.innerHTML =
+          '<span class="muted">Library is unavailable (are you running <code>python app.py</code>?).</span>';
+      }
+    }
+
+    function openDrawer() {
+      el.drawerBackdrop.classList.add("open");
+      loadLibrary();
+    }
+
+    function closeDrawer() {
+      el.drawerBackdrop.classList.remove("open");
+    }
+
+    // ---------------------------------------------------------------------
+    // Night mode (remembered across visits)
+    // ---------------------------------------------------------------------
+    function applyNightMode(enabled) {
+      document.body.classList.toggle("night-pages", enabled);
+      el.nightBtn.classList.toggle("active", enabled);
+      localStorage.setItem("pocketpdf-night", enabled ? "1" : "0");
+    }
+    applyNightMode(localStorage.getItem("pocketpdf-night") === "1");
+
+    // ---------------------------------------------------------------------
+    // Event listeners
+    // ---------------------------------------------------------------------
+    el.fileInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const bytes = await file.arrayBuffer();
+      await openPdfSource({ data: new Uint8Array(bytes) }, file.name);
+      e.target.value = "";
+    });
+
+    el.prevBtn.addEventListener("click", () => renderPage(state.pageNum - 1));
+    el.nextBtn.addEventListener("click", () => renderPage(state.pageNum + 1));
+
+    el.pageInput.addEventListener("change", () => {
+      const target = parseInt(el.pageInput.value, 10);
+      if (!Number.isNaN(target)) renderPage(target);
+    });
+
+    el.zoomInBtn.addEventListener("click", () => {
+      state.fitWidth = false;
+      state.scale = Math.min(state.scale + ZOOM_STEP, MAX_ZOOM);
+      renderPage(state.pageNum);
+      showToast(`${Math.round(state.scale * 100)}%`, 900);
+    });
+
+    el.zoomOutBtn.addEventListener("click", () => {
+      state.fitWidth = false;
+      state.scale = Math.max(state.scale - ZOOM_STEP, MIN_ZOOM);
+      renderPage(state.pageNum);
+      showToast(`${Math.round(state.scale * 100)}%`, 900);
+    });
+
+    el.fitBtn.addEventListener("click", () => {
+      state.fitWidth = true;
+      renderPage(state.pageNum);
+    });
+
+    el.rotateBtn.addEventListener("click", () => {
+      state.rotation = (state.rotation + 90) % 360;
+      renderPage(state.pageNum);
+    });
+
+    el.nightBtn.addEventListener("click", () => {
+      applyNightMode(!document.body.classList.contains("night-pages"));
+    });
+
+    el.libraryBtn.addEventListener("click", openDrawer);
+    el.emptyLibraryBtn.addEventListener("click", openDrawer);
+    el.drawerCloseBtn.addEventListener("click", closeDrawer);
+    el.drawerBackdrop.addEventListener("click", (e) => {
+      if (e.target === el.drawerBackdrop) closeDrawer();
+    });
+
+    // Keyboard shortcuts (desktop testing)
+    window.addEventListener("keydown", (e) => {
+      if (!state.pdfDoc || e.target === el.pageInput) return;
+      if (e.key === "ArrowLeft") renderPage(state.pageNum - 1);
+      if (e.key === "ArrowRight") renderPage(state.pageNum + 1);
+      if (e.key === "+" || e.key === "=") el.zoomInBtn.click();
+      if (e.key === "-") el.zoomOutBtn.click();
+    });
+
+    // Touch swipe left/right to turn pages (when fitted to width)
+    let touchStartX = 0;
+    let touchStartY = 0;
+    el.viewer.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 1) {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+
+    el.viewer.addEventListener("touchend", (e) => {
+      if (!state.pdfDoc || !state.fitWidth || e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dx) > 70 && Math.abs(dy) < 50) {
+        renderPage(dx < 0 ? state.pageNum + 1 : state.pageNum - 1);
+      }
+    }, { passive: true });
+
+    // Drag & drop PDFs onto the viewer window
+    el.viewer.addEventListener("dragover", (e) => e.preventDefault());
+    el.viewer.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      const file = e.dataTransfer?.files?.[0];
+      if (!file || !file.name.toLowerCase().endsWith(".pdf")) return;
+      const bytes = await file.arrayBuffer();
+      await openPdfSource({ data: new Uint8Array(bytes) }, file.name);
+    });
+
+    // Re-fit page cleanly when rotating phone or resizing window
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+      if (!state.pdfDoc || !state.fitWidth) return;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => renderPage(state.pageNum), 150);
+    });
+
+    // Register service worker so the app works offline once cached
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  </script>
+</body>
+</html>
