@@ -51,6 +51,9 @@ android.minapi = 24
 # (str) Android NDK API to use
 android.ndk_api = 24
 
+# (str) Pin python-for-Android to Python 3.11 for compatibility with pip < 26
+android.p4a_commit = 6b66944a2f51e0c848c7ac51e04a771324067ecc
+
 # (list) The Android archs to build for
 android.archs = arm64-v8a,armeabi-v7a
 
