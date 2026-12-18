@@ -29,9 +29,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.buildozer
-          key: buildozer-global-v2-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-global-v3-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-global-v2-${{ runner.os }}-
+            buildozer-global-v3-${{ runner.os }}-
 
       - name: Cache Buildozer project build dir
         uses: actions/cache@v4
@@ -58,29 +58,30 @@ jobs:
       - name: Pre-install Android SDK build-tools and accept licenses
         run: |
           SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK_DIR"
-          SDKMANAGER=""
-          for candidate in \
-            "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" \
-            "$SDK_DIR/tools/bin/sdkmanager" \
-            "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"; do
-            if [ -x "$candidate" ]; then
-              SDKMANAGER="$candidate"
-              break
-            fi
-          done
-          if [ -z "$SDKMANAGER" ]; then
-            echo "Error: sdkmanager not found" >&2
-            exit 1
+          RUNNER_SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          mkdir -p "$SDK_DIR/cmdline-tools"
+
+          # Provide cmdline-tools inside Buildozer's expected SDK dir
+          if [ ! -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ] && [ -d "$RUNNER_SDK/cmdline-tools/latest" ]; then
+            cp -a "$RUNNER_SDK/cmdline-tools/latest" "$SDK_DIR/cmdline-tools/latest"
           fi
+
+          # Symlink legacy tools/ path that Buildozer 1.5.x checks
+          ln -sfn "$SDK_DIR/cmdline-tools/latest" "$SDK_DIR/tools"
+
+          SDKMANAGER="$SDK_DIR/tools/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --version
+
           yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses || true
           "$SDKMANAGER" --sdk_root="$SDK_DIR" \
             "platform-tools" \
             "platforms;android-34" \
             "build-tools;34.0.0"
+
           echo "$SDK_DIR/build-tools/34.0.0" >> "$GITHUB_PATH"
           echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
-          ls -la "$SDK_DIR/build-tools/34.0.0/aidl"
+          ls -la "$SDK_DIR/build-tools/34.0.0/aidl" "$SDKMANAGER"
 
       - name: Build Android debug APK
         run: |
