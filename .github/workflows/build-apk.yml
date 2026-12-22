@@ -33,15 +33,6 @@ jobs:
           restore-keys: |
             buildozer-global-v3-${{ runner.os }}-
 
-      - name: Cache Buildozer project build dir
-        uses: actions/cache@v4
-        with:
-          path: .buildozer
-          key: buildozer-proj-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}-${{ github.sha }}
-          restore-keys: |
-            buildozer-proj-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}-
-            buildozer-proj-${{ runner.os }}-
-
       - name: Install system dependencies
         run: |
           sudo apt-get update
